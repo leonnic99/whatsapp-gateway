@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Gateway — Vincular Dispositivo</title>
+  <meta name="description" content="Panel de control para vincular tu línea de WhatsApp con el Gateway API" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #0a0d14;
+      --surface:      #111827;
+      --surface2:     #1a2236;
+      --border:       rgba(255,255,255,0.07);
+      --green:        #25d366;
+      --green-dim:    #1a9e4a;
+      --green-glow:   rgba(37,211,102,0.18);
+      --blue:         #3b82f6;
+      --amber:        #f59e0b;
+      --red:          #ef4444;
+      --text:         #f1f5f9;
+      --muted:        #64748b;
+      --radius:       16px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow-x: hidden;
+    }
+
+    /* Animated background blobs */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      opacity: 0.15;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 600px; height: 600px;
+      background: var(--green);
+      top: -200px; left: -200px;
+      animation: blob 12s ease-in-out infinite alternate;
+    }
+    body::after {
+      width: 500px; height: 500px;
+      background: var(--blue);
+      bottom: -200px; right: -200px;
+      animation: blob 16s ease-in-out infinite alternate-reverse;
+    }
+    @keyframes blob {
+      0%   { transform: scale(1) translate(0,0); }
+      100% { transform: scale(1.15) translate(40px, 30px); }
+    }
+
+    .card {
+      position: relative;
+      z-index: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 40px 36px;
+      width: 100%;
+      max-width: 460px;
+      text-align: center;
+      box-shadow: 0 32px 80px rgba(0,0,0,0.5);
+      backdrop-filter: blur(12px);
+    }
+
+    /* Logo / header */
+    .logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .logo-icon {
+      width: 44px; height: 44px;
+      background: linear-gradient(135deg, var(--green), var(--green-dim));
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      box-shadow: 0 0 24px var(--green-glow);
+    }
+    .logo-text {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    .logo-text span { color: var(--green); }
+
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 32px;
+      font-weight: 400;
+    }
+
+    /* Status badge */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      margin-bottom: 28px;
+      transition: all 0.4s ease;
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+    }
+    .badge-connecting { background: rgba(59,130,246,0.15); color: var(--blue); }
+    .badge-connecting .status-dot { background: var(--blue); animation: pulse 1.2s infinite; }
+    .badge-qr         { background: rgba(245,158,11,0.15); color: var(--amber); }
+    .badge-qr .status-dot { background: var(--amber); animation: pulse 1.2s infinite; }
+    .badge-connected   { background: var(--green-glow); color: var(--green); }
+    .badge-connected .status-dot { background: var(--green); }
+    .badge-disconnected{ background: rgba(239,68,68,0.15); color: var(--red); }
+    .badge-disconnected .status-dot { background: var(--red); }
+    .badge-logged_out  { background: rgba(239,68,68,0.15); color: var(--red); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    /* QR container */
+    .qr-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+    }
+    .qr-frame {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 14px;
+      display: inline-block;
+      box-shadow: 0 0 40px var(--green-glow);
+      transition: box-shadow 0.4s ease, transform 0.4s ease;
+    }
+    .qr-frame:hover { transform: scale(1.02); box-shadow: 0 0 60px var(--green-glow); }
+    .qr-frame img { display: block; border-radius: 8px; width: 260px; height: 260px; }
+
+    /* Placeholder / loading states */
+    .qr-placeholder {
+      width: 260px; height: 260px;
+      border-radius: 8px;
+      background: var(--surface2);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 12px;
+      border: 2px dashed var(--border);
+    }
+    .qr-placeholder .ph-icon { font-size: 40px; opacity: 0.4; }
+    .qr-placeholder .ph-text { font-size: 13px; color: var(--muted); }
+
+    /* Spinner */
+    .spinner {
+      width: 36px; height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Instructions */
+    .instructions {
+      background: var(--surface2);
+      border-radius: 14px;
+      padding: 18px 20px;
+      text-align: left;
+      margin-bottom: 24px;
+      border: 1px solid var(--border);
+    }
+    .instructions h3 {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 12px;
+    }
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+    .step:last-child { margin-bottom: 0; }
+    .step-num {
+      min-width: 22px; height: 22px;
+      background: var(--green-glow);
+      color: var(--green);
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-text { color: #94a3b8; }
+    .step-text b { color: var(--text); font-weight: 500; }
+
+    /* Connected card */
+    .connected-info {
+      background: var(--green-glow);
+      border: 1px solid rgba(37,211,102,0.25);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .connected-icon { font-size: 40px; margin-bottom: 8px; }
+    .connected-name { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .connected-phone { font-size: 14px; color: var(--green); font-weight: 500; }
+
+    /* Footer */
+    .footer {
+      margin-top: 28px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .footer a { color: var(--green); text-decoration: none; }
+
+    /* API info bar */
+    .api-bar {
+      background: var(--surface2);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-family: monospace;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      margin-top: 4px;
+      word-break: break-all;
+    }
+    .api-bar b { color: var(--green); }
+
+    /* QR timer bar */
+    .timer-bar-wrap {
+      height: 3px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .timer-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--green), var(--blue));
+      border-radius: 3px;
+      width: 100%;
+      transition: width linear;
+    }
+  </style>
+</head>
+<body>
+
+<div class="card" id="mainCard">
+
+  <!-- Header -->
+  <div class="logo">
+    <div class="logo-icon">📱</div>
+    <div class="logo-text">WA <span>Gateway</span></div>
+  </div>
+  <p class="subtitle">Panel de Vinculación de Dispositivo</p>
+
+  <!-- Status badge -->
+  <div class="status-badge badge-connecting" id="statusBadge">
+    <div class="status-dot"></div>
+    <span id="statusText">Conectando…</span>
+  </div>
+
+  <!-- QR timer bar (only visible when QR is shown) -->
+  <div class="timer-bar-wrap" id="timerWrap" style="display:none">
+    <div class="timer-bar" id="timerBar"></div>
+  </div>
+
+  <!-- QR / Connected area -->
+  <div class="qr-wrap" id="qrWrap">
+    <div class="qr-frame" id="qrFrame">
+      <div class="qr-placeholder" id="qrPlaceholder">
+        <div class="spinner"></div>
+        <div class="ph-text">Esperando QR…</div>
+      </div>
+      <img id="qrImg" src="" alt="QR Code" style="display:none" />
+    </div>
+  </div>
+
+  <!-- Connected info (hidden by default) -->
+  <div class="connected-info" id="connectedInfo" style="display:none">
+    <div class="connected-icon">✅</div>
+    <div class="connected-name" id="connectedName">—</div>
+    <div class="connected-phone" id="connectedPhone"></div>
+  </div>
+
+  <!-- Instructions (shown while QR is visible) -->
+  <div class="instructions" id="instructions">
+    <h3>Cómo vincular tu WhatsApp</h3>
+    <div class="step">
+      <div class="step-num">1</div>
+      <div class="step-text">Abre <b>WhatsApp</b> en tu celular</div>
+    </div>
+    <div class="step">
+      <div class="step-num">2</div>
+      <div class="step-text">Ve a <b>Menú → Dispositivos vinculados</b></div>
+    </div>
+    <div class="step">
+      <div class="step-num">3</div>
+      <div class="step-text">Toca <b>"Vincular un dispositivo"</b> y escanea el QR</div>
+    </div>
+    <div class="step">
+      <div class="step-num">4</div>
+      <div class="step-text">¡Listo! Esta página se actualizará automáticamente</div>
+    </div>
+  </div>
+
+  <!-- API endpoint hint -->
+  <div class="api-bar" id="apiBar">
+    <b>API:</b> POST /api/send/text &nbsp;·&nbsp; GET /api/status
+  </div>
+
+</div>
+
+<div class="footer">
+  <span>⚡ WA Gateway</span>
+  <span>·</span>
+  <span id="footerStatus">Iniciando conexión…</span>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  let currentStatus = 'connecting';
+  let timerInterval = null;
+  const QR_LIFETIME = 60; // seconds before WhatsApp expires the QR
+
+  // ── SSE Connection ─────────────────────────────────────────────────────────
+  const es = new EventSource('/api/qr/stream');
+
+  es.addEventListener('status', e => {
+    const data = JSON.parse(e.data);
+    applyStatus(data.status, data.phone, data.name);
+  });
+
+  es.addEventListener('qr', e => {
+    const { dataUrl } = JSON.parse(e.data);
+    showQR(dataUrl);
+  });
+
+  es.addEventListener('connected', e => {
+    const { phone, name } = JSON.parse(e.data);
+    applyStatus('connected', phone, name);
+  });
+
+  es.onerror = () => {
+    $('footerStatus').textContent = 'Conexión SSE perdida — recargando…';
+    setTimeout(() => location.reload(), 4000);
+  };
+
+  // ── Apply status change ────────────────────────────────────────────────────
+  function applyStatus(status, phone, name) {
+    currentStatus = status;
+
+    const badge    = $('statusBadge');
+    const text     = $('statusText');
+    const footer   = $('footerStatus');
+    const qrFrame  = $('qrFrame');
+    const connInfo = $('connectedInfo');
+    const instrBox = $('instructions');
+    const timerWrap= $('timerWrap');
+
+    badge.className = `status-badge badge-${status}`;
+
+    const labels = {
+      connecting:   'Conectando…',
+      qr:           'Escanea el código QR',
+      connected:    'Conectado ✓',
+      disconnected: 'Desconectado — reconectando…',
+      logged_out:   'Sesión cerrada — esperando nuevo QR…',
+    };
+    text.textContent   = labels[status] || status;
+    footer.textContent = labels[status] || status;
+
+    if (status === 'connected') {
+      clearTimerBar();
+      qrFrame.style.display  = 'none';
+      timerWrap.style.display= 'none';
+      connInfo.style.display = 'block';
+      instrBox.style.display = 'none';
+      $('connectedName').textContent  = name  || 'WhatsApp conectado';
+      $('connectedPhone').textContent = phone ? `+${phone}` : '';
+    } else if (status === 'qr') {
+      connInfo.style.display = 'none';
+      qrFrame.style.display  = 'inline-block';
+      instrBox.style.display = 'block';
+    } else {
+      // connecting / disconnected / logged_out
+      clearTimerBar();
+      connInfo.style.display = 'none';
+      timerWrap.style.display= 'none';
+      qrFrame.style.display  = 'inline-block';
+      // show spinner placeholder
+      $('qrImg').style.display        = 'none';
+      $('qrPlaceholder').style.display= 'flex';
+    }
+  }
+
+  // ── Show QR image ──────────────────────────────────────────────────────────
+  function showQR(dataUrl) {
+    const img         = $('qrImg');
+    const placeholder = $('qrPlaceholder');
+    img.src           = dataUrl;
+    img.style.display = 'block';
+    placeholder.style.display = 'none';
+
+    startTimerBar();
+  }
+
+  // ── QR countdown bar ──────────────────────────────────────────────────────
+  function startTimerBar() {
+    clearTimerBar();
+    const bar       = $('timerBar');
+    const timerWrap = $('timerWrap');
+    timerWrap.style.display = 'block';
+    let elapsed = 0;
+    bar.style.width = '100%';
+    timerInterval = setInterval(() => {
+      elapsed++;
+      const pct = Math.max(0, 100 - (elapsed / QR_LIFETIME) * 100);
+      bar.style.width = pct + '%';
+      if (pct <= 0) clearTimerBar();
+    }, 1000);
+  }
+
+  function clearTimerBar() {
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+  }
+</script>
+</body>
+</html>
