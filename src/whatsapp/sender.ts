@@ -1,10 +1,19 @@
 import pino from 'pino';
 import { config } from '../config';
 import { getSocket } from './client';
+import { getJidByPhone } from '../db/queries';
 
 const logger = pino({ level: config.logLevel, name: 'sender' });
 
 function toJid(phone: string): string {
+  // If already a full JID (contains @), pass through as-is.
+  // This handles WhatsApp @lid addresses used in multi-device protocol.
+  if (phone.includes('@')) return phone;
+
+  // Try to find the exact JID (including @lid) from the messages table
+  const dbJid = getJidByPhone(phone);
+  if (dbJid) return dbJid;
+
   return `${phone.replace(/[^\d]/g, '')}@s.whatsapp.net`;
 }
 

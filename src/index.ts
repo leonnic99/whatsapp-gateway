@@ -72,7 +72,7 @@ async function main() {
 
   // ── Connect WhatsApp ────────────────────────────────────────────────────────
   logger.info('Connecting to WhatsApp…');
-  await connectToWhatsApp(handleIncomingMessage);
+  await connectToWhatsApp((msg) => handleIncomingMessage(msg, 'default'));
 }
 
 main().catch(err => {

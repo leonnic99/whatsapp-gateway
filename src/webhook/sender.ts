@@ -1,7 +1,7 @@
 import axios from 'axios';
 import pino from 'pino';
 import { config } from '../config';
-import { getConfig, insertWebhookLog, updateWebhookStatus } from '../db/queries';
+import { getSession, getConfig, insertWebhookLog, updateWebhookStatus } from '../db/queries';
 
 const logger = pino({ level: config.logLevel, name: 'webhook' });
 
@@ -50,12 +50,12 @@ export interface WebhookPayload {
   };
 }
 
-export async function sendWebhook(payload: WebhookPayload, messageId?: string): Promise<void> {
-  // DB-stored URL overrides the .env one (allows runtime changes via API)
-  const webhookUrl = getConfig('webhook_url') || config.webhookUrl;
+export async function sendWebhook(payload: WebhookPayload, messageId: string, sessionId: string): Promise<void> {
+  const session = getSession(sessionId);
+  const webhookUrl = session?.webhook_url || getConfig('webhook_url') || config.webhookUrl;
 
   if (!webhookUrl) {
-    logger.warn('No webhook URL configured — skipping dispatch');
+    logger.warn({ sessionId }, 'No webhook URL configured for this session — skipping dispatch');
     return;
   }
 
@@ -80,6 +80,7 @@ export async function sendWebhook(payload: WebhookPayload, messageId?: string): 
       logger.info({ messageId, status: response.status, attempt }, 'Webhook delivered ✓');
 
       insertWebhookLog({
+        session_id: sessionId,
         message_id: messageId,
         url: webhookUrl,
         attempt,
@@ -98,6 +99,7 @@ export async function sendWebhook(payload: WebhookPayload, messageId?: string): 
         `Webhook attempt ${attempt}/${maxRetries} failed`);
 
       insertWebhookLog({
+        session_id: sessionId,
         message_id: messageId,
         url: webhookUrl,
         attempt,

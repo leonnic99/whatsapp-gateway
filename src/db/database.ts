@@ -21,8 +21,19 @@ export function initDatabase(): Database.Database {
 
   // Messages table — stores every incoming message
   db.exec(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      id            TEXT PRIMARY KEY,
+      webhook_url   TEXT,
+      status        TEXT DEFAULT 'disconnected',
+      phone_number  TEXT,
+      name          TEXT,
+      created_at    TEXT DEFAULT (datetime('now')),
+      updated_at    TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS messages (
       id                  TEXT PRIMARY KEY,
+      session_id          TEXT NOT NULL,
       from_jid            TEXT NOT NULL,
       from_phone          TEXT,
       from_push_name      TEXT,
@@ -71,6 +82,7 @@ export function initDatabase(): Database.Database {
     -- Webhook delivery log
     CREATE TABLE IF NOT EXISTS webhook_log (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id  TEXT NOT NULL,
       message_id  TEXT,
       url         TEXT NOT NULL,
       attempt     INTEGER DEFAULT 1,
@@ -80,6 +92,11 @@ export function initDatabase(): Database.Database {
       created_at  TEXT DEFAULT (datetime('now'))
     );
   `);
+
+    // Run migrations for existing DBs
+    try { db.exec("ALTER TABLE messages ADD COLUMN session_id TEXT NOT NULL DEFAULT 'default'"); } catch (e) {}
+    try { db.exec("ALTER TABLE webhook_log ADD COLUMN session_id TEXT NOT NULL DEFAULT 'default'"); } catch (e) {}
+    try { db.exec("INSERT OR IGNORE INTO sessions (id, status) VALUES ('default', 'disconnected')"); } catch (e) {}
 
   return db;
 }

@@ -9,7 +9,7 @@ import mime from 'mime-types';
 import pino from 'pino';
 import { v4 as uuidv4 } from 'uuid';
 import { config } from '../config';
-import { getSocket } from './client';
+import { sessionManager } from './sessionManager';
 import { insertMessage, MessageRecord } from '../db/queries';
 import { sendWebhook, WebhookPayload } from '../webhook/sender';
 
@@ -26,9 +26,10 @@ const isGroup = (jid: string) => jid.endsWith('@g.us');
 
 async function downloadMedia(
   message: proto.IWebMessageInfo,
-  ext: string
+  ext: string,
+  sessionId: string
 ): Promise<string | null> {
-  const sock = getSocket();
+  const sock = sessionManager.getSocket(sessionId);
   try {
     const buffer = await downloadMediaMessage(
       message,
@@ -51,7 +52,7 @@ async function downloadMedia(
 
 // ─── Main handler ──────────────────────────────────────────────────────────────
 
-export async function handleIncomingMessage(raw: proto.IWebMessageInfo): Promise<void> {
+export async function handleIncomingMessage(raw: proto.IWebMessageInfo, sessionId: string): Promise<void> {
   const msgId     = raw.key.id || uuidv4();
   const fromJid   = raw.key.remoteJid || '';
   const pushName  = raw.pushName || null;
@@ -105,7 +106,7 @@ export async function handleIncomingMessage(raw: proto.IWebMessageInfo): Promise
         media_height:  img.height   || undefined,
         media_size:    Number(img.fileLength) || undefined,
       };
-      const p = await downloadMedia(raw, 'jpg');
+      const p = await downloadMedia(raw, 'jpg', sessionId);
       if (p) { mediaFields.media_local_path = p; mediaFields.media_url = `${config.baseUrl}/media/${path.basename(p)}`; mediaFields.media_filename = path.basename(p); }
       break;
     }
@@ -123,7 +124,7 @@ export async function handleIncomingMessage(raw: proto.IWebMessageInfo): Promise
         media_size:     Number(vid.fileLength) || undefined,
         media_duration: vid.seconds  || undefined,
       };
-      const p = await downloadMedia(raw, 'mp4');
+      const p = await downloadMedia(raw, 'mp4', sessionId);
       if (p) { mediaFields.media_local_path = p; mediaFields.media_url = `${config.baseUrl}/media/${path.basename(p)}`; mediaFields.media_filename = path.basename(p); }
       break;
     }
@@ -138,7 +139,7 @@ export async function handleIncomingMessage(raw: proto.IWebMessageInfo): Promise
         media_size:     Number(audio.fileLength) || undefined,
         media_duration: audio.seconds || undefined,
       };
-      const p = await downloadMedia(raw, ext);
+      const p = await downloadMedia(raw, ext, sessionId);
       if (p) { mediaFields.media_local_path = p; mediaFields.media_url = `${config.baseUrl}/media/${path.basename(p)}`; mediaFields.media_filename = path.basename(p); }
       break;
     }
@@ -155,7 +156,7 @@ export async function handleIncomingMessage(raw: proto.IWebMessageInfo): Promise
         media_size:     Number(doc.fileLength) || undefined,
         media_caption:  doc.caption    || undefined,
       };
-      const p = await downloadMedia(raw, ext as string);
+      const p = await downloadMedia(raw, ext as string, sessionId);
       if (p) { mediaFields.media_local_path = p; mediaFields.media_url = `${config.baseUrl}/media/${path.basename(p)}`; if (!mediaFields.media_filename) mediaFields.media_filename = path.basename(p); }
       break;
     }
@@ -165,7 +166,7 @@ export async function handleIncomingMessage(raw: proto.IWebMessageInfo): Promise
       type = 'sticker';
       const s = msgContent.stickerMessage!;
       mediaFields = { media_mime: s.mimetype || 'image/webp', media_size: Number(s.fileLength) || undefined };
-      const p = await downloadMedia(raw, 'webp');
+      const p = await downloadMedia(raw, 'webp', sessionId);
       if (p) { mediaFields.media_local_path = p; mediaFields.media_url = `${config.baseUrl}/media/${path.basename(p)}`; mediaFields.media_filename = path.basename(p); }
       break;
     }
@@ -226,6 +227,7 @@ export async function handleIncomingMessage(raw: proto.IWebMessageInfo): Promise
   // ─── Save to DB ───────────────────────────────────────────────────────────
   const record: MessageRecord = {
     id:                 msgId,
+    session_id:         sessionId,
     from_jid:           senderJid,
     from_phone:         senderPhone,
     from_push_name:     pushName || undefined,
@@ -282,5 +284,5 @@ export async function handleIncomingMessage(raw: proto.IWebMessageInfo): Promise
     },
   };
 
-  await sendWebhook(payload, msgId);
+  await sendWebhook(payload, msgId, sessionId);
 }
